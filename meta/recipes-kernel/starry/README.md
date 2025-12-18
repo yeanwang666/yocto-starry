@@ -1,182 +1,237 @@
-# StarryOS Yocto Recipe 本地文件说明
+# StarryOS Yocto Layer 说明文档
 
-## 文件结构
+## 概述
+
+本层为 StarryOS（Rust 微内核）提供完整的 Yocto/OpenEmbedded 构建支持，采用独立架构设计，不依赖 Poky 层。
+
+## 层级架构
+
 ```
-meta-starryos/recipes-kernel/starryos/
-├── starryos_1.0.bb                          # Yocto配方主文件
-├── 11.27/                                   # 配置片段目录
-│   ├── virt-avf.cfg                        # 虚拟化+AVF特性配置
-│   └── secure.cfg                          # 安全加固配置
-└── starryos/                                # 本地文件目录
-    ├── starryos-defconfig                  # StarryOS默认配置
-    ├── starryos-crosvm.dts                 # crosvm设备树源文件
-    └── 0001-starryos-add-virtio-fix.patch  # 可选补丁
+starry/
+├── meta/                               # 核心基础设施层
+│   ├── conf/
+│   │   ├── bitbake.conf               # 核心构建配置（HOSTTOOLS等）
+│   │   ├── machine/qemuarm64.conf     # 目标机器定义
+│   │   └── layer.conf                 # 层元数据（collection="starry"）
+│   ├── classes/
+│   │   └── kernel.bbclass             # StarryOS 专用内核构建类
+│   └── recipes-kernel/starry/
+│       ├── starry-yoctol_0.1.0.bb     # StarryOS 内核 recipe
+│       └── starry-yocto.inc           # 公共配置
+│
+└── meta-starry/                        # 发行版配置层
+    └── conf/
+        ├── distro/starry.conf         # StarryOS 发行版定义
+        ├── local.conf.sample          # 构建配置模板
+        └── layer.conf                 # 层元数据（collection="starry-distro"）
 ```
 
-## 文件用途详解
+## 核心文件说明
 
-### 1. starryos-defconfig
-**作用**: StarryOS的基础配置文件（非Linux内核defconfig）
-- 配置任务栈大小：256KB
-- 配置时钟频率：100Hz
-- 指定架构：aarch64
-- 指定平台：crosvm-virt
+### 1. starry-yoctol_0.1.0.bb
+StarryOS 内核构建 recipe，关键特性：
 
-**对应StarryOS构建参数**:
+- **源码获取**: 直接从 GitHub 拉取（无本地源码）
+  ```bash
+  SRC_URI = "gitsm://github.com/kylin-x-kernel/StarryOS.git;branch=main;protocol=https"
+  SRCREV = "${AUTOREV}"  # 始终使用最新提交
+  ```
+
+- **许可证**: Apache-2.0 & MIT 双许可
+
+- **依赖隔离**: `INHIBIT_DEFAULT_DEPS = "1"` 避免拉取传统内核依赖（gcc-cross等）
+
+- **支持平台**: qemuarm64, qemux86-64和 qemuriscv64还没有，马上有了。
+
+### 2. kernel.bbclass
+自定义内核构建类，替代 Yocto 标准 kernel.bbclass，关键机制：
+
+#### HOSTTOOLS 工具链策略
+通过 `conf/bitbake.conf` 定义系统工具白名单：
 ```bash
-ARCH=aarch64
-APP_FEATURES=crosvm
-MYPLAT=axplat-aarch64-crosvm-virt
-BUS=pci
+HOSTTOOLS += "make cmake gcc clang \
+              rustc cargo rust-objcopy rust-nm rust-ar rust-strip rustdoc \
+              aarch64-linux-musl-gcc"
 ```
 
-### 2. starryos-crosvm.dts
-**作用**: ARM64 crosvm虚拟机专用设备树
-- 定义4核Cortex-A57 CPU配置
-- 配置GICv3中断控制器
-- 配置PL011串口（0x3f00000）
-- 配置PCI总线（virtio设备通过PCI挂载）
-- 配置PSCI电源管理接口
+**优势**：
+- 直接使用主机 Rust 工具链（~/.cargo/bin），无需 Yocto 构建 rust-native
 
-**与crosvm对应关系**:
+
+#### 构建环境配置
 ```bash
-crosvm run \
-  --mem 128 \
-  --cpus 4 \
-  --serial type=stdout \
-  --dtb starryos-crosvm.dtb \
-  starryos-kernel.bin
-```
-
-### 3. virt-avf.cfg (11.27目录)
-**作用**: 虚拟化核心特性配置（如果StarryOS支持内核配置片段）
-- ARM64 EL2虚拟化支持
-- KVM虚拟机监控器
-- VIRTIO设备驱动（console/blk/pci）
-- PSCI电源管理
-
-**注意**: StarryOS是Rust内核，这些配置实际通过Cargo features控制，
-此文件保留作为文档说明所需特性。
-
-### 4. secure.cfg (11.27目录)
-**作用**: 安全加固配置（TEE安全环境）
-- 禁用调试符号/内核打印
-- 启用地址空间随机化（ASLR）
-- 启用W^X保护（代码段不可写，数据段不可执行）
-- 禁用过时系统调用
-
-**应用场景**: 用于运行TEE安全应用的最小化攻击面配置
-
-### 5. 0001-starryos-add-virtio-fix.patch
-**作用**: 可选补丁，修复virtio设备初始化问题
-- 当前为示例补丁
-- 实际使用时替换为真实修复内容
-- 如不需要可在SRC_URI中移除
-
-## 如何生成DTB文件
-
-### 方法1: Yocto自动编译（推荐）
-配方中已集成dtc编译命令，构建时自动从.dts生成.dtb：
-```bash
-bitbake starryos
-```
-
-### 方法2: 手动编译
-如需手动生成DTB进行测试：
-```bash
-# 安装设备树编译器
-sudo apt install device-tree-compiler
-
-# 编译DTB
-cd meta-starryos/recipes-kernel/starryos/starryos/
-dtc -I dts -O dtb -o starryos-crosvm.dtb starryos-crosvm.dts
-
-# 验证DTB
-dtc -I dtb -O dts starryos-crosvm.dtb
-```
-
-### 方法3: 使用Yocto的dtc-native
-```bash
-bitbake dtc-native
-oe-run-native dtc-native dtc -I dts -O dtb \
-  -o starryos-crosvm.dtb starryos-crosvm.dts
-```
-
-## 配置修改指南
-
-### 修改CPU核数
-编辑 `starryos-crosvm.dts`：
-```dts
-cpu@4 {  // 添加第5个CPU
-    device_type = "cpu";
-    compatible = "arm,cortex-a57";
-    reg = <0x04>;
-    enable-method = "psci";
+do_compile() {
+    # 关键路径设置，这里后面还会改
+    export PATH="$HOME/.cargo/bin:/opt/toolchain-musl-aarch64/bin:$PATH"
+    
+    
+    # 执行构建
+    make -C arceos build
 }
 ```
 
-### 修改内存大小
-编辑 `starryos-crosvm.dts`：
-```dts
-memory@40000000 {
-    device_type = "memory";
-    reg = <0x00 0x40000000 0x00 0x10000000>;  // 改为256MB
-}
+### 3. conf/distro/starry.conf
+StarryOS 发行版配置，定义系统级策略：
+
+```bash
+DISTRO = "starry"
+DISTRO_NAME = "StarryOS (Rust Microkernel Distribution)"
+DISTRO_VERSION = "0.1.0"
+
+# 优先使用 StarryOS 内核
+PREFERRED_PROVIDER_virtual/kernel = "starry-yoctol"
+
+# 轻量化特性集（禁用传统 Linux 特性），ps:  这里都会改后面
+STARRY_DEFAULT_DISTRO_FEATURES = "systemd"
 ```
 
-### 添加virtio设备
-编辑 `starryos-crosvm.dts`，在根节点添加：
-```dts
-virtio_blk@201 {
-    compatible = "virtio,mmio";
-    reg = <0x00 0x201 0x00 0x200>;
-    interrupts = <0x00 0x11 0x01>;
-};
+## 构建流程
+
+### 完整构建命令
+```bash
+# 1. 初始化环境（从工作区根目录）
+cd /path/to/yocto-starryos
+source poky/oe-init-build-env build
+
+# 2. 验证层配置
+bitbake-layers show-layers
+# 应显示：
+#   starry/meta         (collection="starry")
+#   starry/meta-starry  (collection="starry-distro")
+#   目前第一个有用，第二个是空的，也可以只设置一个层meta
+
+# 3. 编译内核
+bitbake starry-yoctol
+
+# 4. 查看输出
+ls tmp-glibc/deploy/images/qemuarm64/
+# Image          - 原始内核二进制
+# Image.elf      - ELF 格式（带符号表）
 ```
 
-## 构建流程说明
+### BitBake 任务链
+```
+do_fetch                    # git clone StarryOS 仓库
+  ↓
+do_unpack                   # 解压到工作目录
+  ↓
+do_patch                    # 应用补丁（如有）
+  ↓
+do_configure                # StarryOS: 空操作（无 configure 阶段）
+  ↓
+do_compile                  # make -C arceos build
+  ↓  核心任务：调用工具链
+  ├─ axconfig-gen          # 生成配置文件
+  ├─ cargo build           # 编译 Rust 代码（256 个 crate）
+  └─ rust-objcopy          # 生成裸机二进制
+  ↓
+do_install                  # 复制 Image/Image.elf 到 ${D}/boot
+  ↓
+do_deploy                   # 部署到 deploy/images/qemuarm64/
+  ↓
+do_build                    # 默认目标（只是触发以上所有任务，为空，）
+```
 
-### StarryOS实际构建过程
-1. **源码获取**: 从GitHub拉取StarryOS仓库
-2. **Rust环境**: Yocto提供rust-native工具链
-3. **配置**: 复制defconfig.toml到arceos/configs/
-4. **编译**: 执行`make crosvm`构建目标
-5. **输出**: 生成`starryos_aarch64-crosvm-virt.bin`
-6. **打包**: 将内核+DTB安装到/boot目录
+## 依赖管理
+
+### 三层依赖模型
+
+| 层级 | 类型 | 获取方式 | 示例 | 大小 |
+|------|------|----------|------|------|
+| **Tier 1** | 系统工具（HOSTTOOLS） | 主机系统软链接 | gcc, rustc, cargo | 0 (不下载) |
+| **Tier 2** | Rust Crate 依赖 | Cargo 自动下载 | serde, log, spin | 619 MB |
+| **Tier 3** | Yocto Native Recipe | ❌ 已禁用 | rust-native, gcc-cross | 0 (避免) |
+
+### 工具链来源
+```bash
+# 验证 HOSTTOOLS 可用工具
+ls -la build/tmp-glibc/hosttools/
+# 输出：gcc, rustc, cargo, rust-objcopy, aarch64-linux-musl-gcc 等
+
+# 查看实际工具路径
+readlink build/tmp-glibc/hosttools/rustc
+# 输出：/home/user/.cargo/bin/rustc
+```
+
+## 运行测试
+
+### QEMU 启动
+```bash
+qemu-system-aarch64 \
+  -machine virt,gic-version=3 \
+  -cpu cortex-a72 \
+  -smp 4 \
+  -m 128M \
+  -kernel build/tmp-glibc/deploy/images/qemuarm64/Image \
+  -nographic \
+  -serial mon:stdio
+```
+
+### 预期输出
+```
+[  0.000000] StarryOS is starting...
+[  0.001234] Platform: aarch64-qemu-virt
+[  0.002345] Memory: 128 MB
+[  0.003456] Initializing task scheduler...
+[  0.004567] Shell ready
+/ #
+```
+
+## 高级配置
+
+### 修改内核日志级别
+编辑 `starry-yocto.inc` 或在 `local.conf` 中覆盖：
+```bash
+STARRY_LOG_LEVEL = "debug"  # trace/debug/info/warn/error
+```
+
+### 切换平台
+```bash
+# local.conf
+MACHINE = "qemux86-64"      # x86_64 平台
+# 或
+MACHINE = "qemuriscv64"     # RISC-V 平台
+```
+
+### 添加自定义补丁
+1. 创建补丁文件：
+   ```bash
+   cd recipes-kernel/starry/
+   mkdir -p starry-yoctol/
+   cp my-custom.patch starry-yoctol/0001-my-feature.patch
+   ```
+
+2. 修改 recipe：
+   ```bash
+   # starry-yoctol_0.1.0.bb
+   SRC_URI += "file://0001-my-feature.patch"
+   ```
 
 ## 常见问题
 
-### Q1: 为什么SRC_URI中包含.cfg文件但不使用？
-A: StarryOS不是Linux内核，不支持Kconfig配置片段合并。这些.cfg文件
-   保留作为文档，说明所需特性。实际特性通过`APP_FEATURES=crosvm`控制。
+### Q1: 为什么不使用 Yocto 的 cargo.bbclass？
+**A**: cargo.bbclass 会为每个 Rust crate 创建 native recipe（256 个 recipe），
+构建时间从 2 分钟激增到 30+ 分钟。HOSTTOOLS 策略直接使用主机工具链，避免重复构建。
 
-### Q2: DTB文件是必需的吗？
-A: 对于crosvm虚拟机是必需的。crosvm启动时需要DTB描述硬件布局：
-   - 内存映射
-   - 中断路由
-   - 设备树节点
-   
-### Q3: 如何验证生成的镜像？
-A: 使用QEMU或crosvm测试：
+### Q2: 如何更新 StarryOS 源码？
+**A**: 使用 `SRCREV = "${AUTOREV}"` 时，清理 git 缓存即可：
 ```bash
-# 方法1: QEMU
-qemu-system-aarch64 \
-  -machine virt,gic-version=3 \
-  -cpu cortex-a57 -smp 4 -m 128M \
-  -kernel starryos-kernel.bin \
-  -dtb starryos-crosvm.dtb \
-  -nographic
+bitbake starry-yoctol -c cleanall  # 删除下载的源码
+bitbake starry-yoctol              # 重新拉取最新代码
+```
 
-# 方法2: crosvm
-crosvm run \
-  --mem 128 \
-  --cpus 4 \
-  --dtb starryos-crosvm.dtb \
-  starryos-kernel.bin
+### Q3: RUSTC_LINKER=gcc 为何必需？
+**A**: BitBake HOSTTOOLS 只创建 `gcc` 符号链接，不提供 `cc`。Rust 默认查找 `cc` 作为链接器，
+必须显式指定 `RUSTC_LINKER=gcc` 才能通过 build.rs 编译。这个在starryos源码目录中也使用了，host宿主机，构建脚本类build.rs使用了。在源码中是通过下载包工具 build-essential下载的gcc，见其readme。
+
+### Q4: 如何查看实际编译命令？
+**A**: 查看日志文件：
+```bash
+tail -f build/tmp-glibc/work/cortexa72-unknown-none/starry-yoctol/*/temp/log.do_compile.*
 ```
 
 ## 参考资料
-- StarryOS仓库: https://github.com/kylin-x-kernel/StarryOS
-- ArceOS文档: https://github.com/rcore-os/arceos
-- crosvm文档: https://crosvm.dev/book/
-- Yocto Rust支持: https://docs.yoctoproject.org/ref-manual/classes.html#cargo-class
+- **StarryOS 仓库**: https://github.com/kylin-x-kernel/StarryOS
+- **ArceOS 文档**: https://github.com/rcore-os/arceos
+- **Yocto 项目手册**: https://docs.yoctoproject.org/
+- **BitBake 用户手册**: https://docs.yoctoproject.org/bitbake/
