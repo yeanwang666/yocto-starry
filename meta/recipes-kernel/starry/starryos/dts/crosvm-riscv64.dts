@@ -1,0 +1,31 @@
+/dts-v1/;
+
+/ {
+	#address-cells = <2>;
+	#size-cells = <2>;
+	compatible = "linux,dummy-virt";
+	model = "crosvm-riscv64-virt";
+
+	chosen {
+		bootargs = "console=ttyS0 earlycon";
+		stdout-path = "/uart@10000000";
+	};
+
+	memory@80000000 {
+		device_type = "memory";
+		reg = <0x0 0x80000000 0x0 0x20000000>;
+	};
+
+	uart@10000000 {
+		compatible = "ns16550";
+		reg = <0x0 0x10000000 0x0 0x100>
+		clock-frequency = <1843200>;
+		current-speed = <115200>;
+	};
+
+	virtio_mmio@a000 {
+		compatible = "virtio,mmio";
+		reg = <0x0 0x0000a000 0x0 0x1000>;
+	};
+};
+

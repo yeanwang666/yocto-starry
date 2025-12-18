@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Yocto Builder <builder@yocto.org>
+Date: Wed, 27 Nov 2025 00:00:00 +0000
+Subject: [PATCH] use nightly toolchain for feature gates
+
+StarryOS crates use nightly features like #![feature(linkage)],
+#![feature(c_variadic)], etc. Change toolchain to nightly.
+
+Signed-off-by: Yocto Builder <builder@yocto.org>
+---
+ rust-toolchain.toml | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/rust-toolchain.toml b/rust-toolchain.toml
+index 1234567..abcdefg 100644
+--- a/rust-toolchain.toml
++++ b/rust-toolchain.toml
+@@ -1,6 +1,6 @@
+ [toolchain]
+ profile = "minimal"
+-channel = "stable"
++channel = "nightly"
+ components = ["rust-src", "llvm-tools", "rustfmt", "clippy"]
+ targets = [
+     "x86_64-unknown-none",
+-- 
+2.34.1

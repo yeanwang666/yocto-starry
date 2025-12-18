@@ -1,0 +1,17 @@
+DEFAULTTUNE ?= "cortexa72"
+
+TUNEVALID[cortexa72] = "Enable Cortex-A72 specific processor optimizations"
+TUNE_CCARGS .= "${@bb.utils.contains('TUNE_FEATURES', 'cortexa72', ' -mcpu=cortex-a72', '', d)}"
+
+require conf/machine/include/arm/arch-armv8a.inc
+
+# Little Endian base configs
+AVAILTUNES += "cortexa72 cortexa72-softfloat"
+ARMPKGARCH:tune-cortexa72             = "cortexa72"
+ARMPKGARCH:tune-cortexa72-softfloat   = "cortexa72"
+TUNE_FEATURES:tune-cortexa72          = "${TUNE_FEATURES:tune-armv8a} cortexa72"
+TUNE_FEATURES:tune-cortexa72-softfloat = "${TUNE_FEATURES:tune-cortexa72} softfloat"
+PACKAGE_EXTRA_ARCHS:tune-cortexa72        = "${PACKAGE_EXTRA_ARCHS:tune-armv8a} cortexa72"
+PACKAGE_EXTRA_ARCHS:tune-cortexa72-softfloat = "${PACKAGE_EXTRA_ARCHS:tune-cortexa72} cortexa72-softfloat"
+BASE_LIB:tune-cortexa72            = "lib64"
+BASE_LIB:tune-cortexa72-softfloat  = "lib64"

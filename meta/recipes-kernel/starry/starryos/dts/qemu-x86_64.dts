@@ -1,0 +1,31 @@
+/dts-v1/;
+
+/ {
+	#address-cells = <2>;
+	#size-cells = <2>;
+	compatible = "linux,dummy-virt";
+	model = "qemu-x86_64-virt";
+
+	chosen {
+		bootargs = "console=ttyS0 earlyprintk";
+		stdout-path = "/serial@3f8";
+	};
+
+	memory@0 {
+		device_type = "memory";
+		reg = <0x0 0x00000000 0x0 0x20000000>;
+	};
+
+	serial@3f8 {
+		compatible = "ns16550";
+		reg = <0x0 0x000003f8 0x0 0x8>;
+		clock-frequency = <1843200>;
+		current-speed = <115200>;
+	};
+
+	virtio_mmio@a000 {
+		compatible = "virtio,mmio";
+		reg = <0x0 0x0000a000 0x0 0x1000>;
+	};
+};
+
